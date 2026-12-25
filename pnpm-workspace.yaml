@@ -3,7 +3,8 @@ allowBuilds:
   esbuild: true
   sharp: true
 overrides:
+  tar: 8.1.10
   tinypool: 2.1.2
   postcss: ^8.5.23
   source-map-js: ^1.2.2
-  vite: ^7.3.7
+  vite: ^7.3.8

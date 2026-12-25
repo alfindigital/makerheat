@@ -8,10 +8,10 @@
     "vo": "python scripts/gen-vo.py"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.529",
+    "@remotion/cli": "4.0.551",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "remotion": "4.0.529"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "typescript": "5.9.3",
