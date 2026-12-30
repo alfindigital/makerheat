@@ -100,9 +100,16 @@ export async function saveObservation(o: Observation): Promise<void> {
   ).run(o.id, o.token.chain, o.token.address, o.capturedAt, o.mode, o.methodVersion, JSON.stringify(o));
 }
 
-/** Permalink lookup: the shipped captures first, then the store. */
+/** Permalink lookup: the shipped captures first, then the store. A broken
+ *  capture must not hide a stored live scan. */
 export async function loadObservation(id: string): Promise<Observation | null> {
-  return findReplay(path.resolve(process.cwd(), "fixtures"), id) ?? getObservation(id);
+  let replay: Observation | null = null;
+  try {
+    replay = findReplay(path.resolve(process.cwd(), "fixtures"), id);
+  } catch (e) {
+    console.error("replay lookup failed", e);
+  }
+  return replay ?? getObservation(id);
 }
 
 export async function getObservation(id: string): Promise<Observation | null> {

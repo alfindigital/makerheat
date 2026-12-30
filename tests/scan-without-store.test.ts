@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("replay without the shared store", () => {
@@ -49,6 +50,17 @@ describe("replay without the shared store", () => {
     const res = await GET(new NextRequest(`http://localhost/api/scan?id=${id}`));
     expect(res.status).toBe(200);
     expect((await res.json()).observation.id).toBe(id);
+  });
+});
+
+describe("stored live permalink", () => {
+  it("still opens when the bundled captures are missing", async () => {
+    const live = { ...replayGroup(FIX, "jup-solana-keyless"), id: "live000000000001", mode: "live" };
+    vi.stubGlobal("fetch", async () => Response.json({ result: JSON.stringify(live) }));
+    vi.spyOn(process, "cwd").mockReturnValue(mkdtempSync(path.join(tmpdir(), "makerheat-")));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { loadObservation } = await import("../src/server/store");
+    expect((await loadObservation(live.id))?.id).toBe(live.id);
   });
 });
 
