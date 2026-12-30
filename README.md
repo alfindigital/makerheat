@@ -53,6 +53,9 @@ Depth curves plot every page boundary.
 - State backend is env-selected: `UPSTASH_REDIS_REST_URL` + `_TOKEN` → shared
   Upstash Redis (observations, quota ledger, cache survive across instances -
   permalinks `/r/<id>` and `/api/card/<id>` are durable); otherwise sqlite.
+- Replays need no store: their permalinks are rebuilt from the bundled
+  captures. A live scan answers 503 while the quota ledger is unreachable, so
+  the paid key is never used unmetered.
 - Only the `jup-solana-*` fixture groups ship in the deployment bundle (public
   replay demo); all other raw capture bodies stay local-only - never in git,
   never deployed. Bundled bodies are not URL-servable.

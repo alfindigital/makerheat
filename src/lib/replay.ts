@@ -1,7 +1,7 @@
 // Replay a fixture group → Observation. Reads manifest for receipts/meta;
 // parses raw bodies through the same parser the live collector feeds.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { dedupRows, parsePage } from "./parser";
@@ -95,6 +95,26 @@ export function replayGroup(fixturesDir: string, group: string, opts?: {
     duplicates: d.duplicates,
     dedupStatus: d.status,
   });
+}
+
+/** Groups whose transaction bodies are all on disk. The manifest also lists
+ *  raw captures that stay local, so listing it alone offers dead examples. */
+export function availableGroups(fixturesDir: string): string[] {
+  const groups = new Map<string, boolean>();
+  for (const f of loadManifest(fixturesDir)) {
+    if (!f.group || f.kind !== "transactions") continue;
+    groups.set(f.group, (groups.get(f.group) ?? true) && existsSync(path.join(fixturesDir, f.file)));
+  }
+  return [...groups].filter(([, complete]) => complete).map(([group]) => group);
+}
+
+/** Replays are deterministic, so their permalink needs no stored copy. */
+export function findReplay(fixturesDir: string, id: string): Observation | null {
+  for (const group of availableGroups(fixturesDir)) {
+    const o = replayGroup(fixturesDir, group);
+    if (o.id === id) return o;
+  }
+  return null;
 }
 
 export function replaySynthetic(fixturesDir: string, file: string): { rows: SwapRow[]; rejected: Observation["quality"]["rejectedRows"] } {

@@ -13,6 +13,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { Observation } from "../types";
+import { findReplay } from "../lib/replay";
 
 // ---------- backend selection ----------
 
@@ -97,6 +98,11 @@ export async function saveObservation(o: Observation): Promise<void> {
   db().prepare(
     "INSERT OR IGNORE INTO observations (id, token_chain, token_address, captured_at, mode, method_version, body) VALUES (?,?,?,?,?,?,?)",
   ).run(o.id, o.token.chain, o.token.address, o.capturedAt, o.mode, o.methodVersion, JSON.stringify(o));
+}
+
+/** Permalink lookup: the shipped captures first, then the store. */
+export async function loadObservation(id: string): Promise<Observation | null> {
+  return findReplay(path.resolve(process.cwd(), "fixtures"), id) ?? getObservation(id);
 }
 
 export async function getObservation(id: string): Promise<Observation | null> {

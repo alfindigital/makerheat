@@ -2,7 +2,7 @@
 // Write was acknowledged before this id was ever returned.
 
 import { notFound } from "next/navigation";
-import { getObservation } from "@/server/store";
+import { loadObservation } from "@/server/store";
 import { ObservationView } from "@/components/observation-view";
 import Link from "next/link";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ObservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const o = await getObservation(id);
+  const o = await loadObservation(id);
   if (!o) notFound();
   return (
     <main className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6">

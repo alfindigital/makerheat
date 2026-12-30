@@ -1,11 +1,10 @@
-import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { Scanner } from "@/components/scanner";
+import { availableGroups } from "@/lib/replay";
 
 function replayGroups(): string[] {
   try {
-    const man = JSON.parse(readFileSync(path.resolve(process.cwd(), "fixtures/manifest.json"), "utf8"));
-    return [...new Set(man.fixtures.map((f: { group?: string }) => f.group).filter(Boolean))] as string[];
+    return availableGroups(path.resolve(process.cwd(), "fixtures"));
   } catch {
     return [];
   }

@@ -8,14 +8,13 @@
 // capturedAt (freshness is never faked).
 
 import { NextRequest, NextResponse } from "next/server";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { collect, fetchTokenMeta } from "@/server/collector";
 import { parseBreadth } from "@/lib/breadth";
-import { replayGroup, loadManifest } from "@/lib/replay";
+import { availableGroups, replayGroup } from "@/lib/replay";
 import {
-  cacheGet, cacheKey, cachePut, getObservation, globalCreditsInLast,
-  ipCountInLast, recordAttempt, recordCredits, saveObservation, singleFlight,
+  cacheGet, cacheKey, cachePut, globalCreditsInLast, ipCountInLast,
+  loadObservation, recordAttempt, recordCredits, saveObservation, singleFlight,
 } from "@/server/store";
 import type { Observation } from "@/types";
 
@@ -31,10 +30,7 @@ const TIERS = { quick: QUICK_PAGES, deep: DEEP_PAGES } as const;
 
 function replayGroups(): string[] {
   try {
-    // Only offer groups whose first page body is present — manifest may be
-    // shipped without raw bodies (serverless deploys keep them private).
-    const present = loadManifest(FIXTURES).filter((f) => f.group && existsSync(path.join(FIXTURES, f.file)));
-    return [...new Set(present.map((f) => f.group))] as string[];
+    return availableGroups(FIXTURES);
   } catch {
     return [];
   }
@@ -52,8 +48,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "unknown replay group", available: replayGroups() }, { status: 404 });
     }
     try {
+      // Not stored: the permalink is rebuilt from the same capture.
       const observation = replayGroup(FIXTURES, body.replay);
-      await saveObservation(observation);
       return NextResponse.json({ observation, meta: { cached: false, creditsUsed: 0, mode: "replay" } });
     } catch (e) {
       return NextResponse.json({ error: `replay failed: ${String(e)}` }, { status: 500 });
@@ -72,22 +68,26 @@ export async function POST(req: NextRequest) {
   }
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (await ipCountInLast(ip, 60_000) >= PER_IP_PER_MIN) {
-    return NextResponse.json({ error: "rate limited — per-IP cap reached" }, { status: 429 });
-  }
-  if (await globalCreditsInLast(86_400_000) >= GLOBAL_BUDGET) {
-    return NextResponse.json({ error: "daily credit budget exhausted — replay still available", replayAvailable: replayGroups() }, { status: 429 });
-  }
-
   const maxPages = TIERS[tier];
   const key = cacheKey(chain, address, tier);
-
-  const cached = await cacheGet(key, CACHE_TTL);
-  if (cached) {
-    return NextResponse.json({ observation: cached, meta: { cached: true, creditsUsed: 0, mode: "live" } });
+  let attempt: Awaited<ReturnType<typeof recordAttempt>>;
+  try {
+    if (await ipCountInLast(ip, 60_000) >= PER_IP_PER_MIN) {
+      return NextResponse.json({ error: "rate limited — per-IP cap reached" }, { status: 429 });
+    }
+    if (await globalCreditsInLast(86_400_000) >= GLOBAL_BUDGET) {
+      return NextResponse.json({ error: "daily credit budget exhausted — replay still available", replayAvailable: replayGroups() }, { status: 429 });
+    }
+    const cached = await cacheGet(key, CACHE_TTL);
+    if (cached) {
+      return NextResponse.json({ observation: cached, meta: { cached: true, creditsUsed: 0, mode: "live" } });
+    }
+    attempt = await recordAttempt(ip, key);
+  } catch (e) {
+    // Without the quota ledger the paid key is unprotected, so stop here.
+    console.error("quota store unavailable", e);
+    return NextResponse.json({ error: "live scan paused — quota store unavailable, replay still works", replayAvailable: replayGroups() }, { status: 503 });
   }
-
-  const attempt = await recordAttempt(ip, key);
   try {
     const { observation, creditsUsed } = await singleFlight(key, async () => {
       const r = await collect({ chain, address, maxPages, deadlineMs: DEADLINE_MS, endTimeMs: Date.now() });
@@ -119,6 +119,6 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
-  const o: Observation | null = await getObservation(id);
+  const o: Observation | null = await loadObservation(id);
   return o ? NextResponse.json({ observation: o }) : NextResponse.json({ error: "not found" }, { status: 404 });
 }

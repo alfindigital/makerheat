@@ -2,7 +2,7 @@
 // Route stays a route handler so it runs under Node (SQLite access).
 
 import { ImageResponse } from "next/og";
-import { getObservation } from "@/server/store";
+import { loadObservation } from "@/server/store";
 import { fmtPct, fmtUsd, shortAddr } from "@/components/fmt";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const o = await getObservation(id);
+  const o = await loadObservation(id);
   if (!o) return new Response("not found", { status: 404 });
   const sm = o.concentration.sell;
   const sc = o.sellContext;
